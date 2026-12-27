@@ -455,11 +455,12 @@ def render_devcontainer_json(
     reference_paths: list[str] | None = None,
     host_os: str | None = None,
 ) -> str:
-    validate_path_lists(masked_paths, read_only_paths)
     normalized_masked_paths = normalize_workspace_paths(masked_paths, "Masked")
     normalized_read_only_paths = normalize_workspace_paths(
-        read_only_paths,
-        "Read-only",
+        read_only_paths, "Read-only"
+    )
+    validate_path_lists(
+        normalized_masked_paths, [*normalized_read_only_paths, LAUNCHER_FILENAME]
     )
     masked_file_path_set = set(
         normalize_workspace_paths(masked_file_paths or [], "Masked file")
@@ -473,6 +474,7 @@ def render_devcontainer_json(
         gpu=normalize_gpu(gpu),
         host_os=normalized_host_os,
         host_ports=format_ports(host_ports),
+        launcher_filename=LAUNCHER_FILENAME,
         masked_file_paths=masked_file_path_set,
         masked_file_placeholder=f"{normalized_host_os}/{MASKED_FILE_PLACEHOLDER}",
         masked_paths=normalized_masked_paths,

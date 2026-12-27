@@ -58,6 +58,7 @@
   },
   "remoteUser": "node",
   "mounts": [
+    "source=${localWorkspaceFolder}/{{ launcher_filename }},target=/workspace/${localWorkspaceFolderBasename}/{{ launcher_filename }},type=bind,readonly",
     "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
     "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume",{% if host_os == "linux" %}
     "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind",{% endif %}
@@ -74,7 +75,7 @@
       if path in masked_file_paths
       else "target=/workspace/${localWorkspaceFolderBasename}/" ~ path
       ~ ",type=volume,volume-nocopy"
-    ) | tojson }}{% endfor %}{% for path in read_only_paths %},
+    ) | tojson }}{% endfor %}{% for path in read_only_paths if path != launcher_filename %},
     {{ (
       "source=${localWorkspaceFolder}/" ~ path
       ~ ",target=/workspace/${localWorkspaceFolderBasename}/" ~ path

@@ -122,6 +122,12 @@ class PlatformConfigurationTests(unittest.TestCase):
             with self.subTest(host_os=host_os):
                 directory = self.directory / host_os
                 config = cli.read_json(directory / "devcontainer.json")
+                self.assertIn(
+                    "source=${localWorkspaceFolder}/devcontainer_start.sh,"
+                    "target=/workspace/${localWorkspaceFolderBasename}/devcontainer_start.sh,"
+                    "type=bind,readonly",
+                    config["mounts"],
+                )
                 context = directory / config["build"]["context"]
                 self.assertTrue((context / config["build"]["dockerfile"]).is_file())
                 self.assertTrue((context / "init-firewall.sh").is_file())
@@ -138,6 +144,26 @@ class PlatformConfigurationTests(unittest.TestCase):
                 )
         self.assertTrue((self.workspace / cli.LAUNCHER_FILENAME).stat().st_mode & 0o111)
         self.assertFalse((self.directory / "start.sh").exists())
+
+    def test_launcher_mount_is_always_read_only_without_duplicates(self) -> None:
+        mount = (
+            "source=${localWorkspaceFolder}/devcontainer_start.sh,"
+            "target=/workspace/${localWorkspaceFolderBasename}/devcontainer_start.sh,"
+            "type=bind,readonly"
+        )
+        for host_os in ("linux", "macos"):
+            for read_only_paths in ([], [cli.LAUNCHER_FILENAME]):
+                with self.subTest(host_os=host_os, read_only_paths=read_only_paths):
+                    config = cli.build_devcontainer_json(
+                        [], [], read_only_paths, cli.DEFAULT_GPU, host_os=host_os
+                    )
+                    self.assertEqual(config["mounts"].count(mount), 1)
+
+    def test_launcher_cannot_be_masked_instead_of_mounted_read_only(self) -> None:
+        with self.assertRaisesRegex(ValueError, "both masked and read-only"):
+            cli.build_devcontainer_json(
+                [], [cli.LAUNCHER_FILENAME], [], cli.DEFAULT_GPU, host_os="linux"
+            )
 
     def create_legacy(self) -> None:
         config = answers("linux")
