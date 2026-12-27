@@ -20,7 +20,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateError
 
 
 TOOL_NAME = "codex-claude-devcontainer-configurator"
-CONFIG_VERSION = 6
+CONFIG_VERSION = 7
 DEVCONTAINER_DIRNAME = ".devcontainer"
 ROOT_STATE_FILENAME = ".devcontainer-configurator.json"
 MARKER_FILENAME = ".managed-file-hashes.json"
@@ -69,7 +69,11 @@ TEMPLATE_DIRECTORY = Path(__file__).with_name("templates")
 DOCKERFILE_TEMPLATE_NAME = "Dockerfile.j2"
 DEVCONTAINER_TEMPLATE_NAME = "devcontainer.json.j2"
 FIREWALL_TEMPLATE_NAME = "init-firewall.sh.j2"
+LAUNCHER_TEMPLATE_NAME = "devcontainer_start.sh.j2"
+LAUNCHER_FILENAME = "devcontainer_start.sh"
+LAUNCHER_MANAGED_PATH = f"../{LAUNCHER_FILENAME}"
 TEMPLATE_NAMES = [
+    LAUNCHER_TEMPLATE_NAME,
     DOCKERFILE_TEMPLATE_NAME,
     DEVCONTAINER_TEMPLATE_NAME,
     FIREWALL_TEMPLATE_NAME,
@@ -103,6 +107,7 @@ def configure(workspace: Path) -> int:
     root_state_path = workspace / ROOT_STATE_FILENAME
     marker_path = devcontainer_dir / MARKER_FILENAME
     existing_marker_path: Path | None = None
+    previous_files: dict[str, str] = {}
 
     prior_config = read_json(root_state_path, missing_ok=True)
     if devcontainer_dir.exists():
@@ -115,10 +120,13 @@ def configure(workspace: Path) -> int:
             )
         marker = read_json(existing_marker_path, missing_ok=False)
         validate_generated_devcontainer(devcontainer_dir, marker)
+        previous_files = marker["managed_files"]
         marker_config = marker.get("config")
         if isinstance(marker_config, dict):
             prior_config = marker_config
-        if template_changed_since_generation(marker, prior_config, workspace):
+        if "configs" not in prior_config or template_changed_since_generation(
+            marker, prior_config, workspace
+        ):
             if not prompt_change(
                 "The devcontainer template has changed since the last run. "
                 "Upgrade to the latest template?"
@@ -126,8 +134,21 @@ def configure(workspace: Path) -> int:
                 print()
                 print(f"Kept {devcontainer_dir} unchanged.")
                 return 0
+    configs = platform_configs(prior_config)
+    host_os = prompt_host_os()
+    if host_os in configs:
+        prior_config = configs[host_os]
+    elif configs:
+        source_os = next(iter(configs))
+        if prompt_change(
+            f"No {host_os} configuration exists. Use the available {source_os} "
+            "configuration to set the default responses?"
+        ):
+            prior_config = configs[source_os]
+        else:
+            prior_config = {}
     else:
-        devcontainer_dir.mkdir()
+        prior_config = {}
 
     current_host_ports = config_list(prior_config, "host_ports", DEFAULT_HOST_PORTS)
     current_masked_paths = config_masked_paths(prior_config)
@@ -137,7 +158,6 @@ def configure(workspace: Path) -> int:
     current_reference_paths = config_reference_paths(prior_config)
     current_gpu = config_gpu(prior_config)
 
-    host_os = prompt_host_os(prior_config.get("host_os"))
     host_ports = prompt_host_ports(current_host_ports)
     masked_paths = prompt_masked_paths(current_masked_paths)
     read_only_paths = prompt_read_only_paths(current_read_only_paths)
@@ -175,33 +195,82 @@ def configure(workspace: Path) -> int:
         "gpu": gpu,
     }
 
-    masked_file_paths = detect_masked_file_paths(workspace, masked_paths)
-    generated_files = render_files(
-        host_ports,
-        masked_paths,
-        read_only_paths,
-        gpu,
-        masked_file_paths,
-        reference_paths,
-        host_os=host_os,
-    )
+    configs[host_os] = config
+    state = {"version": CONFIG_VERSION, "configs": configs}
+    generated_files = render_configuration_set(configs, workspace)
     for relative_path, content in generated_files.items():
-        path = devcontainer_dir / relative_path
+        path = (devcontainer_dir / relative_path).resolve()
+        if path.exists() and relative_path not in previous_files:
+            if (
+                relative_path == LAUNCHER_MANAGED_PATH
+                and not devcontainer_dir.exists()
+                and root_state_path.exists()
+                and path.is_file()
+                and path.read_text(encoding="utf-8") == content
+            ):
+                continue
+            raise ValueError(f"{path} already exists; refusing to overwrite it")
+
+    for relative_path, content in generated_files.items():
+        path = (devcontainer_dir / relative_path).resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
-        if relative_path == "init-firewall.sh":
+        if path.suffix == ".sh":
             path.chmod(0o755)
 
-    marker = build_marker(config, generated_files)
+    for relative_path in previous_files.keys() - generated_files.keys():
+        (devcontainer_dir / relative_path).unlink()
+
+    marker = build_marker(state, generated_files)
     write_json(marker_path, marker)
     if existing_marker_path is not None and existing_marker_path != marker_path:
         existing_marker_path.unlink()
-    write_json(root_state_path, config)
+    write_json(root_state_path, state)
 
     print()
-    print(f"Updated {devcontainer_dir}")
+    print(f"Updated {devcontainer_dir / host_os}")
     print(f"Remembered answers in {root_state_path}")
-    print("Rebuild or recreate the dev container for changes to take effect.")
+    print(f"Run {workspace / LAUNCHER_FILENAME} to choose and start a dev container.")
     return 0
+
+
+def platform_configs(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    if "configs" not in state:
+        if not state:
+            return {}
+        host_os = normalize_host_os(state.get("host_os", detected_host_os()))
+        return {host_os: state}
+    configs = state["configs"]
+    if not isinstance(configs, dict):
+        raise ValueError("Saved platform configurations must be an object")
+    result = {}
+    for host_os, config in configs.items():
+        normalize_host_os(host_os)
+        if host_os not in {"linux", "macos"} or not isinstance(config, dict):
+            raise ValueError("Invalid saved platform configuration")
+        result[host_os] = config
+    return result
+
+
+def render_configuration_set(
+    configs: dict[str, dict[str, Any]], workspace: Path
+) -> dict[str, str]:
+    generated_files = {LAUNCHER_MANAGED_PATH: render_template(LAUNCHER_TEMPLATE_NAME)}
+    for host_os, config in configs.items():
+        masked_paths = config_masked_paths(config)
+        files = render_files(
+            config_list(config, "host_ports", DEFAULT_HOST_PORTS),
+            masked_paths,
+            config_read_only_paths(config),
+            config_gpu(config),
+            detect_masked_file_paths(workspace, masked_paths),
+            config_reference_paths(config),
+            host_os=host_os,
+        )
+        generated_files.update(
+            {f"{host_os}/{name}": content for name, content in files.items()}
+        )
+    return generated_files
 
 
 def find_marker_path(devcontainer_dir: Path) -> Path | None:
@@ -224,7 +293,16 @@ def validate_generated_devcontainer(devcontainer_dir: Path, marker: dict[str, An
     if not isinstance(hashes, dict):
         raise ValueError(f"{devcontainer_dir} marker is missing managed file hashes")
 
-    managed_paths = list(dict.fromkeys([*MANAGED_FILES, *hashes.keys()]))
+    config = marker.get("config", {})
+    if isinstance(config, dict) and "configs" in config:
+        required_files = [
+            "start.sh" if "start.sh" in hashes else LAUNCHER_MANAGED_PATH
+        ]
+        for host_os in platform_configs(config):
+            required_files.extend(f"{host_os}/{name}" for name in MANAGED_FILES)
+    else:
+        required_files = MANAGED_FILES
+    managed_paths = list(dict.fromkeys([*required_files, *hashes.keys()]))
     for relative_path in managed_paths:
         expected_hash = hashes.get(relative_path)
         if not isinstance(expected_hash, str):
@@ -307,16 +385,19 @@ def template_changed_since_generation(
     # Markers from older releases predate the explicit fingerprint. Compare the
     # files they recorded with what the current templates produce from the same
     # answers, so upgrading the configurator remains backwards compatible.
-    masked_paths = config_masked_paths(config)
-    generated_files = render_files(
-        config_list(config, "host_ports", DEFAULT_HOST_PORTS),
-        masked_paths,
-        config_read_only_paths(config),
-        config_gpu(config),
-        detect_masked_file_paths(workspace, masked_paths),
-        config_reference_paths(config),
-        host_os=config.get("host_os"),
-    )
+    if "configs" in config:
+        generated_files = render_configuration_set(platform_configs(config), workspace)
+    else:
+        masked_paths = config_masked_paths(config)
+        generated_files = render_files(
+            config_list(config, "host_ports", DEFAULT_HOST_PORTS),
+            masked_paths,
+            config_read_only_paths(config),
+            config_gpu(config),
+            detect_masked_file_paths(workspace, masked_paths),
+            config_reference_paths(config),
+            host_os=config.get("host_os"),
+        )
     managed_files = marker.get("managed_files")
     if not isinstance(managed_files, dict):
         return True
@@ -383,16 +464,17 @@ def render_devcontainer_json(
     masked_file_path_set = set(
         normalize_workspace_paths(masked_file_paths or [], "Masked file")
     )
+    normalized_host_os = normalize_host_os(
+        host_os if host_os is not None else detected_host_os()
+    )
     return render_template(
         DEVCONTAINER_TEMPLATE_NAME,
         git_read_only=".git" in normalized_read_only_paths,
         gpu=normalize_gpu(gpu),
-        host_os=normalize_host_os(
-            host_os if host_os is not None else detected_host_os()
-        ),
+        host_os=normalized_host_os,
         host_ports=format_ports(host_ports),
         masked_file_paths=masked_file_path_set,
-        masked_file_placeholder=MASKED_FILE_PLACEHOLDER,
+        masked_file_placeholder=f"{normalized_host_os}/{MASKED_FILE_PLACEHOLDER}",
         masked_paths=normalized_masked_paths,
         read_only_paths=normalized_read_only_paths,
         reference_mounts=build_reference_mounts(reference_paths or []),

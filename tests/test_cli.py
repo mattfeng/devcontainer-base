@@ -22,6 +22,7 @@ class TemplateFileTests(unittest.TestCase):
                 "Dockerfile.j2",
                 "devcontainer.json.j2",
                 "init-firewall.sh.j2",
+                "devcontainer_start.sh.j2",
             },
         )
         for template_name in cli.TEMPLATE_NAMES:
@@ -86,7 +87,7 @@ class HostOperatingSystemTests(unittest.TestCase):
                     x11_mount in devcontainer["mounts"], host_os == "linux"
                 )
 
-    def test_configure_remembers_operating_system_and_uses_it_on_rerun(self) -> None:
+    def test_configure_reuses_answers_for_selected_operating_system(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             workspace = Path(temp_dir)
             with patch.object(
@@ -99,7 +100,7 @@ class HostOperatingSystemTests(unittest.TestCase):
                 self.assertEqual(cli.configure(workspace), 0)
 
             with patch.object(
-                cli.platform, "system", return_value="Linux"
+                cli.platform, "system", return_value="Darwin"
             ), patch("builtins.input", return_value="n"), patch("builtins.print"):
                 self.assertEqual(cli.configure(workspace), 0)
 
@@ -108,10 +109,10 @@ class HostOperatingSystemTests(unittest.TestCase):
                 workspace / cli.DEVCONTAINER_DIRNAME / cli.MARKER_FILENAME
             )
             devcontainer = cli.read_json(
-                workspace / cli.DEVCONTAINER_DIRNAME / "devcontainer.json"
+                workspace / cli.DEVCONTAINER_DIRNAME / "macos" / "devcontainer.json"
             )
-            self.assertEqual(config["host_os"], "macos")
-            self.assertEqual(marker["config"]["host_os"], "macos")
+            self.assertEqual(config["configs"]["macos"]["host_os"], "macos")
+            self.assertEqual(marker["config"], config)
             self.assertNotIn(
                 "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind",
                 devcontainer["mounts"],
@@ -357,6 +358,7 @@ class DevcontainerMountTests(unittest.TestCase):
             read_only_paths=[".devcontainer", "README.md"],
             gpu=cli.DEFAULT_GPU,
             masked_file_paths=["private/file.txt"],
+            host_os="linux",
         )
 
         mounts = devcontainer["mounts"]
@@ -366,7 +368,7 @@ class DevcontainerMountTests(unittest.TestCase):
             mounts,
         )
         self.assertIn(
-            "source=${localWorkspaceFolder}/.devcontainer/.empty-mask,"
+            "source=${localWorkspaceFolder}/.devcontainer/linux/.empty-mask,"
             "target=/workspace/${localWorkspaceFolderBasename}/private/file.txt,"
             "type=bind,readonly",
             mounts,
@@ -644,7 +646,7 @@ class DevcontainerMountTests(unittest.TestCase):
 
             remembered_config = json.loads(
                 (workspace / cli.ROOT_STATE_FILENAME).read_text(encoding="utf-8")
-            )
+            )["configs"][cli.detected_host_os()]
             self.assertEqual(
                 remembered_config,
                 {
@@ -675,14 +677,14 @@ class DevcontainerMountTests(unittest.TestCase):
 
             remembered_config = json.loads(
                 (workspace / cli.ROOT_STATE_FILENAME).read_text(encoding="utf-8")
-            )
+            )["configs"][cli.detected_host_os()]
             self.assertEqual(
                 remembered_config[cli.REFERENCE_PATHS_KEY],
                 ["../reference-project"],
             )
             devcontainer = json.loads(
                 (
-                    workspace / cli.DEVCONTAINER_DIRNAME / "devcontainer.json"
+                    workspace / cli.DEVCONTAINER_DIRNAME / cli.detected_host_os() / "devcontainer.json"
                 ).read_text(encoding="utf-8")
             )
             self.assertIn(
@@ -709,7 +711,7 @@ class DevcontainerMountTests(unittest.TestCase):
 
             remembered_config = json.loads(
                 (workspace / cli.ROOT_STATE_FILENAME).read_text(encoding="utf-8")
-            )
+            )["configs"][cli.detected_host_os()]
             self.assertEqual(
                 remembered_config["masked_paths"],
                 [".jj", ".git", ".venv"],
@@ -741,7 +743,7 @@ class DevcontainerMountTests(unittest.TestCase):
 
             remembered_config = json.loads(
                 (workspace / cli.ROOT_STATE_FILENAME).read_text(encoding="utf-8")
-            )
+            )["configs"][cli.detected_host_os()]
             self.assertEqual(
                 remembered_config["read_only_paths"],
                 [".devcontainer", "app/yarn.lock"],
@@ -797,7 +799,7 @@ class DevcontainerMountTests(unittest.TestCase):
             self.assertIn(
                 "# New template content.",
                 (
-                    workspace / cli.DEVCONTAINER_DIRNAME / "Dockerfile"
+                    workspace / cli.DEVCONTAINER_DIRNAME / cli.detected_host_os() / "Dockerfile"
                 ).read_text(encoding="utf-8"),
             )
             self.assertEqual(
@@ -818,8 +820,8 @@ class DevcontainerMountTests(unittest.TestCase):
 
             devcontainer_dir = workspace / cli.DEVCONTAINER_DIRNAME
             files_before = {
-                path.name: path.read_bytes()
-                for path in devcontainer_dir.iterdir()
+                str(path.relative_to(devcontainer_dir)): path.read_bytes()
+                for path in devcontainer_dir.rglob("*")
                 if path.is_file()
             }
             state_before = (workspace / cli.ROOT_STATE_FILENAME).read_bytes()
@@ -848,8 +850,8 @@ class DevcontainerMountTests(unittest.TestCase):
 
             self.assertEqual(
                 {
-                    path.name: path.read_bytes()
-                    for path in devcontainer_dir.iterdir()
+                    str(path.relative_to(devcontainer_dir)): path.read_bytes()
+                    for path in devcontainer_dir.rglob("*")
                     if path.is_file()
                 },
                 files_before,

@@ -1,9 +1,10 @@
 {
   "generated_by": "codex-claude-devcontainer-configurator",
-  "version": 4,
-  "template_fingerprint": "ded02efa7e745fffe173f4f44a61da18446111b2ee85672f945c3d688cd50551",
+  "version": 6,
+  "template_fingerprint": "0fcb09a6e61d2f624e78651f18a4f7ee76cdfa327f2f4eabf7c0b8cb15f30d61",
   "config": {
-    "version": 4,
+    "version": 6,
+    "host_os": "macos",
     "host_ports": [],
     "masked_paths": [
       ".jj",
@@ -11,24 +12,23 @@
       ".venv",
       ".devcontainer"
     ],
-    "masked_scan_paths": [
-      ".venv"
-    ],
+    "masked_scan_paths": [],
     "read_only_paths": [
       "uv.lock"
     ],
     "read_only_scan_paths": [
       "uv.lock"
     ],
+    "reference_paths": [],
     "gpu": {
       "mode": "none",
       "device": ""
     }
   },
   "managed_files": {
-    "Dockerfile": "4beae72c16f7ae24fda5d641ed0eb1212033ea59f5f4a7a8aef4302a82033793",
-    "devcontainer.json": "0e883f3b1a63e4425815656e0e863a04b0d8eee1ba338bbe798fd3535bd808f5",
-    "init-firewall.sh": "077a16ebfe6438fa7afd3b682143bccd3b5bdd1746f3e6c696b559a1d49d4db7",
+    "Dockerfile": "eadfa60a48ec0dd46b54e9b40113180fae369b6dc3c6c055033f41243271a28f",
+    "devcontainer.json": "e2a982ff1d59f3a95785d610bde2348a2d6d867194bff3c36de3bc55dc417e11",
+    "init-firewall.sh": "aaca9052282c82da01835335d802168b7feb7b174b49f2c38d2e69561b5e9169",
     ".empty-mask": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
 }

@@ -1,5 +1,6 @@
 {
-  "version": 4,
+  "version": 6,
+  "host_os": "macos",
   "host_ports": [],
   "masked_paths": [
     ".jj",
@@ -7,15 +8,14 @@
     ".venv",
     ".devcontainer"
   ],
-  "masked_scan_paths": [
-    ".venv"
-  ],
+  "masked_scan_paths": [],
   "read_only_paths": [
     "uv.lock"
   ],
   "read_only_scan_paths": [
     "uv.lock"
   ],
+  "reference_paths": [],
   "gpu": {
     "mode": "none",
     "device": ""
