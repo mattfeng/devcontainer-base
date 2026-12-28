@@ -56,6 +56,7 @@
   },
   "remoteUser": "node",
   "mounts": [
+    "source=${localWorkspaceFolder}/devcontainer_start.sh,target=/workspace/${localWorkspaceFolderBasename}/devcontainer_start.sh,type=bind,readonly",
     "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
     "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume",
     "source=codex-config-${devcontainerId},target=/home/node/.codex,type=volume",

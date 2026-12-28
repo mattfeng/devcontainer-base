@@ -1,23 +1,30 @@
 {
-  "version": 6,
-  "host_os": "macos",
-  "host_ports": [],
-  "masked_paths": [
-    ".jj",
-    ".git",
-    ".venv",
-    ".devcontainer"
-  ],
-  "masked_scan_paths": [],
-  "read_only_paths": [
-    "uv.lock"
-  ],
-  "read_only_scan_paths": [
-    "uv.lock"
-  ],
-  "reference_paths": [],
-  "gpu": {
-    "mode": "none",
-    "device": ""
+  "version": 7,
+  "configs": {
+    "macos": {
+      "version": 7,
+      "host_os": "macos",
+      "host_ports": [],
+      "masked_paths": [
+        ".jj",
+        ".git",
+        ".venv",
+        ".devcontainer"
+      ],
+      "masked_scan_paths": [
+        ".venv"
+      ],
+      "read_only_paths": [
+        "uv.lock"
+      ],
+      "read_only_scan_paths": [
+        "uv.lock"
+      ],
+      "reference_paths": [],
+      "gpu": {
+        "mode": "none",
+        "device": ""
+      }
+    }
   }
 }

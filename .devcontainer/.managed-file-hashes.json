@@ -1,34 +1,42 @@
 {
   "generated_by": "codex-claude-devcontainer-configurator",
-  "version": 6,
-  "template_fingerprint": "0fcb09a6e61d2f624e78651f18a4f7ee76cdfa327f2f4eabf7c0b8cb15f30d61",
+  "version": 7,
+  "template_fingerprint": "65ddbd8c731f96af08326df0988b0f8753f3fd56e56b82ec27e4e40696a51d5d",
   "config": {
-    "version": 6,
-    "host_os": "macos",
-    "host_ports": [],
-    "masked_paths": [
-      ".jj",
-      ".git",
-      ".venv",
-      ".devcontainer"
-    ],
-    "masked_scan_paths": [],
-    "read_only_paths": [
-      "uv.lock"
-    ],
-    "read_only_scan_paths": [
-      "uv.lock"
-    ],
-    "reference_paths": [],
-    "gpu": {
-      "mode": "none",
-      "device": ""
+    "version": 7,
+    "configs": {
+      "macos": {
+        "version": 7,
+        "host_os": "macos",
+        "host_ports": [],
+        "masked_paths": [
+          ".jj",
+          ".git",
+          ".venv",
+          ".devcontainer"
+        ],
+        "masked_scan_paths": [
+          ".venv"
+        ],
+        "read_only_paths": [
+          "uv.lock"
+        ],
+        "read_only_scan_paths": [
+          "uv.lock"
+        ],
+        "reference_paths": [],
+        "gpu": {
+          "mode": "none",
+          "device": ""
+        }
+      }
     }
   },
   "managed_files": {
-    "Dockerfile": "eadfa60a48ec0dd46b54e9b40113180fae369b6dc3c6c055033f41243271a28f",
-    "devcontainer.json": "e2a982ff1d59f3a95785d610bde2348a2d6d867194bff3c36de3bc55dc417e11",
-    "init-firewall.sh": "aaca9052282c82da01835335d802168b7feb7b174b49f2c38d2e69561b5e9169",
-    ".empty-mask": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    "../devcontainer_start.sh": "6a4ba9e7b4cf6fc2d34c3f477f7fdae6d0967fba9b2c13dfac5f00040432b4b9",
+    "macos/Dockerfile": "eadfa60a48ec0dd46b54e9b40113180fae369b6dc3c6c055033f41243271a28f",
+    "macos/devcontainer.json": "9f802c31e23cfcb13b4fccfcd4d904415d8a999ad58bc2d75e375d24a57f9229",
+    "macos/init-firewall.sh": "aaca9052282c82da01835335d802168b7feb7b174b49f2c38d2e69561b5e9169",
+    "macos/.empty-mask": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
 }
