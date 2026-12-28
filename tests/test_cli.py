@@ -124,6 +124,16 @@ class HostOperatingSystemTests(unittest.TestCase):
 
 
 class DevcontainerMountTests(unittest.TestCase):
+    def test_generated_dockerfile_installs_chromium(self) -> None:
+        generated_files = cli.render_files(
+            host_ports=[],
+            masked_paths=[],
+            read_only_paths=[],
+            gpu=cli.DEFAULT_GPU,
+        )
+
+        self.assertIn("  chromium \\\n", generated_files["Dockerfile"])
+
     def test_generated_dockerfile_includes_postgres_client(self) -> None:
         generated_files = cli.render_files(
             host_ports=[],
