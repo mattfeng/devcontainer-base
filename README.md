@@ -58,8 +58,11 @@ inside the container. It is a read/write bind mount of a host directory named
 `devcontainer-shared-<project-folder-name>-<id-prefix>` under the host's `$TMPDIR`
 (or `/tmp` when unset). The suffix is the first four characters of the stable
 devcontainer ID. Startup creates this directory with owner-only permissions and
-prints its host path in the Dev Container log. A hidden
-`.devcontainer-shared-<devcontainerId>` symlink provides the bind-mount source.
+prints its host path in the Dev Container log. The bind-mount source is a symlink
+at `.devcontainer-mounts-<devcontainerId>/shared` under the same temporary root.
+Its parent is a private directory with mode `0700`, rather than a symlink
+directly in sticky `/tmp`, so Linux's protected-symlink rule permits Docker
+to follow it.
 The directory is reused across starts and rebuilds. Containers with the same
 project folder name and four-character ID prefix share it.
 These are temporary files: host temporary-directory cleanup may remove them,

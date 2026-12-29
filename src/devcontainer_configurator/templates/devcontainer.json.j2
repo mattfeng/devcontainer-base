@@ -1,4 +1,4 @@
-{% set shared_host_directory = "${localEnv:TMPDIR:/tmp}/.devcontainer-shared-${devcontainerId}" -%}
+{% set shared_host_directory = "${localEnv:TMPDIR:/tmp}/.devcontainer-mounts-${devcontainerId}/shared" -%}
 {% set shared_directory_prefix = "${localEnv:TMPDIR:/tmp}/devcontainer-shared-${localWorkspaceFolderBasename}" -%}
 {
   "name": "Claude Code/Codex/Pi/Oh My Pi Sandbox",
@@ -62,7 +62,7 @@
   "initializeCommand": [
     "sh",
     "-c",
-    "shared_dir=\"$1-$(printf '%.4s' \"$2\")\"; mkdir -p -m 700 \"$shared_dir\" && ln -sfn \"$shared_dir\" \"$3\" && printf 'Shared files: %s (host) <-> /tmp/host-shared (container)\\n' \"$shared_dir\"",
+    "shared_dir=\"$1-$(printf '%.4s' \"$2\")\"; mkdir -p -m 700 \"$shared_dir\" \"${3%/*}\" && ln -sfn \"$shared_dir\" \"$3\" && printf 'Shared files: %s (host) <-> /tmp/host-shared (container)\\n' \"$shared_dir\"",
     "devcontainer-shared",
     {{ shared_directory_prefix | tojson }},
     "${devcontainerId}",

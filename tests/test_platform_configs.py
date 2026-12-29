@@ -139,7 +139,7 @@ class PlatformConfigurationTests(unittest.TestCase):
                 )
                 self.assertEqual((directory / cli.MASKED_FILE_PLACEHOLDER).read_bytes(), b"")
                 self.assertNotIn(".X11-unix", (directory / "devcontainer.json").read_text())
-                shared_source = "${localEnv:TMPDIR:/tmp}/.devcontainer-shared-${devcontainerId}"
+                shared_source = "${localEnv:TMPDIR:/tmp}/.devcontainer-mounts-${devcontainerId}/shared"
                 self.assertEqual(config["initializeCommand"][-1], shared_source)
                 self.assertIn(
                     f"source={shared_source},target=/tmp/host-shared,type=bind",

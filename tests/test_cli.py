@@ -126,7 +126,7 @@ class DevcontainerMountTests(unittest.TestCase):
     def test_shared_temp_directory_is_writable_and_initialized_on_both_platforms(
         self,
     ) -> None:
-        source = "${localEnv:TMPDIR:/tmp}/.devcontainer-shared-${devcontainerId}"
+        source = "${localEnv:TMPDIR:/tmp}/.devcontainer-mounts-${devcontainerId}/shared"
         for host_os in ("linux", "macos"):
             with self.subTest(host_os=host_os):
                 config = cli.build_devcontainer_json(
@@ -153,10 +153,13 @@ class DevcontainerMountTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             host_temp = Path(temp_dir) / "host temp ' $directory"
             host_temp.mkdir()
+            host_temp.chmod(0o1777)
             project_name = "test project ' $name"
             container_id = "a1b2-long-devcontainer-id"
             shared = host_temp / f"devcontainer-shared-{project_name}-a1b2"
-            mount_source = host_temp / f".devcontainer-shared-{container_id}"
+            legacy_source = host_temp / f".devcontainer-shared-{container_id}"
+            legacy_source.symlink_to(shared)
+            mount_source = host_temp / f".devcontainer-mounts-{container_id}" / "shared"
             command = [
                 argument.replace("${localEnv:TMPDIR:/tmp}", str(host_temp))
                 .replace("${localWorkspaceFolderBasename}", project_name)
@@ -175,6 +178,11 @@ class DevcontainerMountTests(unittest.TestCase):
                 self.assertEqual(shared.stat().st_mode & 0o777, 0o700)
                 self.assertTrue(mount_source.is_symlink())
                 self.assertEqual(mount_source.resolve(), shared)
+                self.assertNotEqual(mount_source.parent, host_temp)
+                self.assertTrue(mount_source.parent.is_dir())
+                self.assertFalse(mount_source.parent.is_symlink())
+                self.assertEqual(mount_source.parent.stat().st_mode & 0o7777, 0o700)
+                self.assertTrue(legacy_source.is_symlink())
 
             initialize()
             payload = shared / "file.txt"
@@ -187,6 +195,9 @@ class DevcontainerMountTests(unittest.TestCase):
             (mount_source / "file.txt").write_text("from container mount", encoding="utf-8")
             self.assertEqual(payload.read_text(encoding="utf-8"), "from container mount")
             shutil.rmtree(shared)
+            initialize()
+            self.assertEqual(list(shared.iterdir()), [])
+            shutil.rmtree(mount_source.parent)
             initialize()
             self.assertEqual(list(shared.iterdir()), [])
 
