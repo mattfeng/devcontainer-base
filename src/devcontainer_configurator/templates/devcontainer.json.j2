@@ -1,3 +1,5 @@
+{% set shared_host_directory = "${localEnv:TMPDIR:/tmp}/.devcontainer-shared-${devcontainerId}" -%}
+{% set shared_directory_prefix = "${localEnv:TMPDIR:/tmp}/devcontainer-shared-${localWorkspaceFolderBasename}" -%}
 {
   "name": "Claude Code/Codex/Pi/Oh My Pi Sandbox",
   "build": {
@@ -57,11 +59,20 @@
     }
   },
   "remoteUser": "node",
+  "initializeCommand": [
+    "sh",
+    "-c",
+    "shared_dir=\"$1-$(printf '%.4s' \"$2\")\"; mkdir -p -m 700 \"$shared_dir\" && ln -sfn \"$shared_dir\" \"$3\" && printf 'Shared files: %s (host) <-> /tmp/host-shared (container)\\n' \"$shared_dir\"",
+    "devcontainer-shared",
+    {{ shared_directory_prefix | tojson }},
+    "${devcontainerId}",
+    {{ shared_host_directory | tojson }}
+  ],
   "mounts": [
+    {{ ("source=" ~ shared_host_directory ~ ",target=/tmp/host-shared,type=bind") | tojson }},
     "source=${localWorkspaceFolder}/{{ launcher_filename }},target=/workspace/${localWorkspaceFolderBasename}/{{ launcher_filename }},type=bind,readonly",
     "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
-    "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume",{% if host_os == "linux" %}
-    "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind",{% endif %}
+    "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume",
     "source=codex-config-${devcontainerId},target=/home/node/.codex,type=volume",
     "source=pi-config-${devcontainerId},target=/home/node/.pi,type=volume",
     "source=oh-my-pi-config-${devcontainerId},target=/home/node/.omp,type=volume"{% for mount in reference_mounts %},
@@ -83,7 +94,6 @@
     ) | tojson }}{% endfor %}
   ],
   "containerEnv": {
-    "DISPLAY": "${localEnv:DISPLAY}",
     "NODE_OPTIONS": "--max-old-space-size=4096",
     "CLAUDE_CONFIG_DIR": "/home/node/.claude",
     "CODEX_HOME": "/home/node/.codex",

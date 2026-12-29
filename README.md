@@ -27,7 +27,7 @@ uvx --from . configure-devcontainer --workspace /path/to/workspace
 The configurator prompts for:
 
 - Configuration to create or update (`linux` or `macos`), defaulting to the
-  detected host OS. The X11 socket bind mount is included only for Linux.
+  detected host OS.
   When creating the other platform configuration, you can choose whether to
   use the existing configuration's answers as defaults.
 - GPU access: no GPUs, all GPUs, or one specific GPU device
@@ -52,6 +52,18 @@ The main project is mounted at `/workspace/<project-folder-name>` and used as
 the container's workspace folder. This project mount is writable, while its
 `/workspace` parent is read-only. Reference projects sit alongside it under
 `/workspace/reference/` and are also mounted read-only.
+
+To exchange files without putting them in the project, use `/tmp/host-shared`
+inside the container. It is a read/write bind mount of a host directory named
+`devcontainer-shared-<project-folder-name>-<id-prefix>` under the host's `$TMPDIR`
+(or `/tmp` when unset). The suffix is the first four characters of the stable
+devcontainer ID. Startup creates this directory with owner-only permissions and
+prints its host path in the Dev Container log. A hidden
+`.devcontainer-shared-<devcontainerId>` symlink provides the bind-mount source.
+The directory is reused across starts and rebuilds. Containers with the same
+project folder name and four-character ID prefix share it.
+These are temporary files: host temporary-directory cleanup may remove them,
+and startup recreates the directory and symlink if needed.
 
 For each setting, the configurator shows the current value and asks whether to
 change it. If you choose to change it, it opens `$VISUAL` or `$EDITOR` with the

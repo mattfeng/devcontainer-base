@@ -138,9 +138,12 @@ class PlatformConfigurationTests(unittest.TestCase):
                     config["mounts"],
                 )
                 self.assertEqual((directory / cli.MASKED_FILE_PLACEHOLDER).read_bytes(), b"")
-                self.assertEqual(
-                    "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind" in config["mounts"],
-                    host_os == "linux",
+                self.assertNotIn(".X11-unix", (directory / "devcontainer.json").read_text())
+                shared_source = "${localEnv:TMPDIR:/tmp}/.devcontainer-shared-${devcontainerId}"
+                self.assertEqual(config["initializeCommand"][-1], shared_source)
+                self.assertIn(
+                    f"source={shared_source},target=/tmp/host-shared,type=bind",
+                    config["mounts"],
                 )
         self.assertTrue((self.workspace / cli.LAUNCHER_FILENAME).stat().st_mode & 0o111)
         self.assertFalse((self.directory / "start.sh").exists())

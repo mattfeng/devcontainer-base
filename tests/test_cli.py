@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -75,17 +76,15 @@ class HostOperatingSystemTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be linux or macos"):
             cli.render_files([], [], [], cli.DEFAULT_GPU, host_os="windows")
 
-    def test_x11_mount_is_only_rendered_for_linux(self) -> None:
-        x11_mount = "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
+    def test_x11_sharing_is_not_rendered_for_either_platform(self) -> None:
         for host_os in ("linux", "macos"):
             with self.subTest(host_os=host_os):
                 generated = cli.render_files(
                     [], [], [], cli.DEFAULT_GPU, host_os=host_os
                 )
+                self.assertNotIn(".X11-unix", generated["devcontainer.json"])
                 devcontainer = json.loads(generated["devcontainer.json"])
-                self.assertEqual(
-                    x11_mount in devcontainer["mounts"], host_os == "linux"
-                )
+                self.assertNotIn("DISPLAY", devcontainer["containerEnv"])
 
     def test_configure_reuses_answers_for_selected_operating_system(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -124,6 +123,112 @@ class HostOperatingSystemTests(unittest.TestCase):
 
 
 class DevcontainerMountTests(unittest.TestCase):
+    def test_shared_temp_directory_is_writable_and_initialized_on_both_platforms(
+        self,
+    ) -> None:
+        source = "${localEnv:TMPDIR:/tmp}/.devcontainer-shared-${devcontainerId}"
+        for host_os in ("linux", "macos"):
+            with self.subTest(host_os=host_os):
+                config = cli.build_devcontainer_json(
+                    [], [], [], cli.DEFAULT_GPU, host_os=host_os
+                )
+                self.assertEqual(config["initializeCommand"][-1], source)
+                self.assertIn(
+                    f"source={source},target=/tmp/host-shared,type=bind",
+                    config["mounts"],
+                )
+                self.assertNotIn("${localWorkspaceFolder}", source)
+                self.assertEqual(
+                    config["initializeCommand"][-3],
+                    "${localEnv:TMPDIR:/tmp}/devcontainer-shared-${localWorkspaceFolderBasename}",
+                )
+                self.assertEqual(config["initializeCommand"][-2], "${devcontainerId}")
+
+    def test_shared_temp_initialization_preserves_files_and_recreates_directory(
+        self,
+    ) -> None:
+        config = cli.build_devcontainer_json(
+            [], [], [], cli.DEFAULT_GPU, host_os="linux"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            host_temp = Path(temp_dir) / "host temp ' $directory"
+            host_temp.mkdir()
+            project_name = "test project ' $name"
+            container_id = "a1b2-long-devcontainer-id"
+            shared = host_temp / f"devcontainer-shared-{project_name}-a1b2"
+            mount_source = host_temp / f".devcontainer-shared-{container_id}"
+            command = [
+                argument.replace("${localEnv:TMPDIR:/tmp}", str(host_temp))
+                .replace("${localWorkspaceFolderBasename}", project_name)
+                .replace("${devcontainerId}", container_id)
+                for argument in config["initializeCommand"]
+            ]
+
+            def initialize() -> None:
+                result = subprocess.run(
+                    command, capture_output=True, text=True, timeout=10
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(str(shared), result.stdout)
+                self.assertIn("/tmp/host-shared (container)", result.stdout)
+                self.assertTrue(shared.is_dir())
+                self.assertEqual(shared.stat().st_mode & 0o777, 0o700)
+                self.assertTrue(mount_source.is_symlink())
+                self.assertEqual(mount_source.resolve(), shared)
+
+            initialize()
+            payload = shared / "file.txt"
+            payload.write_text("keep between starts", encoding="utf-8")
+            initialize()
+            self.assertEqual(
+                (mount_source / "file.txt").read_text(encoding="utf-8"),
+                "keep between starts",
+            )
+            (mount_source / "file.txt").write_text("from container mount", encoding="utf-8")
+            self.assertEqual(payload.read_text(encoding="utf-8"), "from container mount")
+            shutil.rmtree(shared)
+            initialize()
+            self.assertEqual(list(shared.iterdir()), [])
+
+    def test_shared_temp_directory_uses_project_name_and_four_character_id_prefix(
+        self,
+    ) -> None:
+        config = cli.build_devcontainer_json(
+            [], [], [], cli.DEFAULT_GPU, host_os="macos"
+        )
+        projects = (
+            ("first", "abcd-first-container"),
+            ("second", "abcd-first-container"),
+            ("first", "ef01-second-container"),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            for project_name, container_id in projects:
+                command = [
+                    argument.replace("${localEnv:TMPDIR:/tmp}", temp_dir)
+                    .replace("${localWorkspaceFolderBasename}", project_name)
+                    .replace("${devcontainerId}", container_id)
+                    for argument in config["initializeCommand"]
+                ]
+                result = subprocess.run(
+                    command, capture_output=True, text=True, timeout=10
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                shared = (
+                    Path(temp_dir)
+                    / f"devcontainer-shared-{project_name}-{container_id[:4]}"
+                )
+                self.assertTrue(shared.is_dir())
+                (shared / "file.txt").write_text(container_id, encoding="utf-8")
+            for project_name, container_id in projects:
+                self.assertEqual(
+                    (
+                        Path(temp_dir)
+                        / f"devcontainer-shared-{project_name}-{container_id[:4]}"
+                        / "file.txt"
+                    ).read_text(encoding="utf-8"),
+                    container_id,
+                )
+
     def test_generated_dockerfile_installs_chromium(self) -> None:
         generated_files = cli.render_files(
             host_ports=[],
